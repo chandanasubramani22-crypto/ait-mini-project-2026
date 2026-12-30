@@ -25,6 +25,7 @@ export interface ActiveCameraInfo {
 
 export interface CapturedFramePayload {
   descriptor: number[];
+  altDescriptors?: number[][];
   qualityIssues: string[];
   sharpnessScore: number;
   brightness: number;
@@ -140,7 +141,54 @@ function extractCanonicalDescriptor(
   );
   const imgData = descCtx.getImageData(0, 0, DESCRIPTOR_WIDTH, DESCRIPTOR_HEIGHT);
   const computed = computeDescriptorFromPixels(imgData.data, DESCRIPTOR_WIDTH, DESCRIPTOR_HEIGHT, 4);
-  return { ...computed, crop };
+
+  // Extract 3 secondary crops (tighter zoom + upper signboard/arch + shifted/lower facade)
+  // so zoomed, tall-building, or off-center phone photos match reliably against multi-view prototypes.
+  const altDescriptors: number[][] = [];
+  const zoomW = Math.max(1, Math.round(crop.sw * 0.78));
+  const zoomH = Math.max(1, Math.round(crop.sh * 0.78));
+  const zoomRects: CoverCropRect[] = [
+    // 1. Tighter 78% center zoom
+    {
+      sx: crop.sx + Math.round((crop.sw - zoomW) / 2),
+      sy: crop.sy + Math.round((crop.sh - zoomH) / 2),
+      sw: zoomW,
+      sh: zoomH,
+    },
+    // 2. Upper focus (gates, archways, top signboards)
+    srcHeight > srcWidth
+      ? { sx: 0, sy: 0, sw: crop.sw, sh: crop.sh }
+      : {
+          sx: Math.max(0, Math.round((srcWidth - zoomW) * 0.5)),
+          sy: 0,
+          sw: zoomW,
+          sh: zoomH,
+        },
+    // 3. Lower / slightly left-shifted focus (ground-level facades, road approaches)
+    srcHeight > srcWidth
+      ? {
+          sx: 0,
+          sy: Math.max(0, srcHeight - crop.sh),
+          sw: crop.sw,
+          sh: crop.sh,
+        }
+      : {
+          sx: Math.max(0, Math.round((srcWidth - crop.sw) * 0.2)),
+          sy: Math.max(0, Math.round((srcHeight - crop.sh) * 0.2)),
+          sw: crop.sw,
+          sh: crop.sh,
+        },
+  ];
+  for (const r of zoomRects) {
+    if (r.sx === crop.sx && r.sy === crop.sy && r.sw === crop.sw && r.sh === crop.sh) continue;
+    descCtx.drawImage(source, r.sx, r.sy, r.sw, r.sh, 0, 0, DESCRIPTOR_WIDTH, DESCRIPTOR_HEIGHT);
+    const d = descCtx.getImageData(0, 0, DESCRIPTOR_WIDTH, DESCRIPTOR_HEIGHT);
+    altDescriptors.push(
+      computeDescriptorFromPixels(d.data, DESCRIPTOR_WIDTH, DESCRIPTOR_HEIGHT, 4).descriptor,
+    );
+  }
+
+  return { ...computed, altDescriptors, crop };
 }
 
 export async function startCameraStream(
@@ -293,12 +341,12 @@ export function extractFrameFromVideo(
   // 1. Canonical 96x72 cover-cropped multi-scale descriptor (identical to server & desktop)
   const extracted = extractCanonicalDescriptor(videoEl, srcW, srcH);
   if (!extracted) return null;
-  const { descriptor, quality, crop } = extracted;
+  const { descriptor, altDescriptors, quality, crop } = extracted;
 
   // 2. Skip JPEG encoding during fast local auto-scans to reduce mobile Chrome CPU & battery load
   let previewDataUrl = '';
   if (includePreview) {
-    const maxDim = 480;
+    const maxDim = 800;
     const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
     const previewW = Math.max(160, Math.round(srcW * scale));
     const previewH = Math.max(160, Math.round(srcH * scale));
@@ -306,12 +354,13 @@ export function extractFrameFromVideo(
     const pCtx = previewCanvas.getContext('2d');
     if (pCtx) {
       pCtx.drawImage(videoEl, 0, 0, previewW, previewH);
-      previewDataUrl = previewCanvas.toDataURL('image/jpeg', 0.8);
+      previewDataUrl = previewCanvas.toDataURL('image/jpeg', 0.85);
     }
   }
 
   return {
     descriptor,
+    altDescriptors,
     qualityIssues: quality.issues,
     sharpnessScore: quality.sharpnessScore,
     brightness: quality.brightness,
@@ -338,9 +387,9 @@ export async function extractDescriptorFromImageFile(file: File): Promise<Captur
           reject(new Error('Canvas context unavailable.'));
           return;
         }
-        const { descriptor, quality, crop } = extracted;
+        const { descriptor, altDescriptors, quality, crop } = extracted;
 
-        const maxDim = 640;
+        const maxDim = 1024;
         const scale = Math.min(1, maxDim / Math.max(w, h));
         const pCanvas = getPreviewCanvas(Math.round(w * scale), Math.round(h * scale));
         const pCtx = pCanvas.getContext('2d');
@@ -352,10 +401,11 @@ export async function extractDescriptorFromImageFile(file: File): Promise<Captur
 
         resolve({
           descriptor,
+          altDescriptors,
           qualityIssues: quality.issues,
           sharpnessScore: quality.sharpnessScore,
           brightness: quality.brightness,
-          previewDataUrl: pCanvas.toDataURL('image/jpeg', 0.85),
+          previewDataUrl: pCanvas.toDataURL('image/jpeg', 0.86),
           frameWidth: w,
           frameHeight: h,
           orientation: detectOrientation(w, h),
@@ -408,6 +458,7 @@ export async function identifyFrameOnServer(
     signal,
     body: JSON.stringify({
       descriptor: frame.descriptor,
+      altDescriptors: frame.altDescriptors,
       qualityIssues: frame.qualityIssues,
       imageBase64: useAiSignboardAssist && frame.previewDataUrl ? frame.previewDataUrl : undefined,
       useAiSignboardAssist,

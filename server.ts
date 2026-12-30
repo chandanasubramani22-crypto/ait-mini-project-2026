@@ -90,8 +90,9 @@ async function startServer() {
   // Visual localization endpoint (compares camera frame descriptor against verified DB landmarks)
   app.post('/api/vision/identify', async (req, res) => {
     try {
-      const { descriptor, qualityIssues, imageBase64, useAiSignboardAssist } = req.body as {
+      const { descriptor, altDescriptors, qualityIssues, imageBase64, useAiSignboardAssist } = req.body as {
         descriptor?: number[];
+        altDescriptors?: number[][];
         qualityIssues?: string[];
         imageBase64?: string;
         useAiSignboardAssist?: boolean;
@@ -102,6 +103,7 @@ async function startServer() {
       }
       const result = await identifyCameraFrame({
         descriptor,
+        altDescriptors: Array.isArray(altDescriptors) ? altDescriptors : undefined,
         qualityIssues: Array.isArray(qualityIssues) ? qualityIssues : [],
         imageBase64,
         useAiSignboardAssist: Boolean(useAiSignboardAssist),

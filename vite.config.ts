@@ -77,6 +77,21 @@ export default defineConfig(() => {
                 },
               },
             },
+            {
+              urlPattern: /\/api\/campus(\?.*)?$/i,
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'ait-campus-data-cache',
+                networkTimeoutSeconds: 4,
+                expiration: {
+                  maxEntries: 5,
+                  maxAgeSeconds: 60 * 60 * 24 * 7,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
           ],
         },
         devOptions: {

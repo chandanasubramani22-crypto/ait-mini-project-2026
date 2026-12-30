@@ -560,7 +560,7 @@ export const PedestrianNavPage: React.FC<PedestrianNavPageProps> = ({
               type="button"
               onClick={() => setScannerOpen(true)}
               aria-label="Scan building or signboard"
-              title="Scan indoor landmark"
+              title="Scan exterior landmark or signboard"
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-[#0E6B47] shadow-sm transition-transform hover:scale-105 active:scale-95"
             >
               <Camera className="h-5 w-5" />
@@ -1029,7 +1029,7 @@ export const PedestrianNavPage: React.FC<PedestrianNavPageProps> = ({
                   </span>
                 </div>
                 <p className="pt-1 text-[11px] leading-relaxed text-slate-500">
-                  Standard browsers cannot scan raw Wi-Fi SSIDs/signal strength; balanced geolocation uses OS network positioning automatically when GPS weakens indoors. Use camera scanning inside buildings.
+                  Navigation covers exterior campus walkways only (indoor room navigation is not implemented). If GPS signal weakens under trees or near buildings, use camera scanning on an exterior signboard or building front to re-confirm your position.
                 </p>
                 <div className="flex flex-wrap gap-2 pt-1.5">
                   <button

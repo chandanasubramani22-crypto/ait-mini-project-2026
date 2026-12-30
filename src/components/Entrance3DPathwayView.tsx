@@ -5,8 +5,11 @@ import {
 } from '../utils/browserSpeechFallback';
 import {
   AlertCircle,
+  ArrowUp,
   Box,
   ChevronDown,
+  CornerUpLeft,
+  CornerUpRight,
   Eye,
   Loader2,
   Pause,
@@ -36,16 +39,28 @@ interface Entrance3DPathwayViewProps {
   showIntroPoster?: boolean;
   onModeChange?: (mode: PathwaySegmentMode) => void;
   onSwitchToVoiceOnly?: (mode: PathwaySegmentMode) => void;
+  onExitToMap?: () => void;
 }
 
 type NarratorVoice = 'Kore' | 'Zephyr';
 type RenderMode = 'video' | 'animated' | 'animated3d';
 
 const CAMERA_PRESET_LABELS: Record<AnimatedCameraPreset, string> = {
-  walk: 'Walk',
-  chase: 'Follow',
-  orbit: 'Orbit',
+  walk: 'Forward',
+  chase: 'Elevated',
+  orbit: 'Overview',
 };
+
+function CueDirectionIcon({ cue }: { cue: PathwayNarrationCue }) {
+  const combined = `${cue.title} ${cue.speechText}`.toLowerCase();
+  if (combined.includes('turn left') || combined.includes('left turn') || combined.includes('bear left') || combined.includes('keep left')) {
+    return <CornerUpLeft className="h-4 w-4 shrink-0 text-amber-300" />;
+  }
+  if (combined.includes('turn right') || combined.includes('right turn') || combined.includes('bear right') || combined.includes('keep right')) {
+    return <CornerUpRight className="h-4 w-4 shrink-0 text-amber-300" />;
+  }
+  return <ArrowUp className="h-4 w-4 shrink-0 text-amber-300" />;
+}
 
 const ROUTE_OPTIONS: Array<{ mode: PathwaySegmentMode; label: string }> = [
   { mode: 'entrance_e_block', label: 'Entrance → Canteen / E-Block' },
@@ -100,6 +115,7 @@ export const Entrance3DPathwayView: React.FC<Entrance3DPathwayViewProps> = ({
   startLabel = null,
   autoStartVoice = false,
   onModeChange,
+  onExitToMap,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -112,7 +128,8 @@ export const Entrance3DPathwayView: React.FC<Entrance3DPathwayViewProps> = ({
   const [renderMode, setRenderMode] = useState<RenderMode>('animated');
   const [cameraPreset, setCameraPreset] = useState<AnimatedCameraPreset>('walk');
   const [mode, setMode] = useState<PathwaySegmentMode>(initialMode);
-  const [isPlaying, setIsPlaying] = useState(true);
+  const [walkStarted, setWalkStarted] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
   const [speed, setSpeed] = useState<number>(1);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(
@@ -379,7 +396,10 @@ export const Entrance3DPathwayView: React.FC<Entrance3DPathwayViewProps> = ({
     const targetSec = Math.round(modeDur * startFrac * 10) / 10;
 
     setVideoError(null);
-    setIsBuffering(renderModeRef.current !== 'animated3d');
+    setIsBuffering(false);
+    setWalkStarted(false);
+    setIsPlaying(false);
+    isPlayingRef.current = false;
     setCurrentTime(targetSec);
     currentTimeRef.current = targetSec;
     setDuration(modeDur);
@@ -401,6 +421,7 @@ export const Entrance3DPathwayView: React.FC<Entrance3DPathwayViewProps> = ({
       pendingSeekSecRef.current = target.localSec;
       const vid = videoRef.current;
       if (vid && target.idx === safeClipIndex && vid.readyState >= 1) {
+        vid.pause();
         vid.currentTime = Math.min(
           target.localSec,
           Math.max(0, (vid.duration || modeDur) - 0.5),
@@ -408,18 +429,10 @@ export const Entrance3DPathwayView: React.FC<Entrance3DPathwayViewProps> = ({
         pendingSeekSecRef.current = null;
         vid.playbackRate = speedRef.current;
         vid.muted = true;
-        void vid
-          .play()
-          .then(() => {
-            setIsPlaying(true);
-            setIsBuffering(false);
-          })
-          .catch(() => setIsPlaying(false));
       }
     } else {
       setClipIndex(0);
       pendingSeekSecRef.current = null;
-      setIsPlaying(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, initialMode, initialProgress, startLabel, stopAudio]);
@@ -444,13 +457,17 @@ export const Entrance3DPathwayView: React.FC<Entrance3DPathwayViewProps> = ({
         vid.currentTime = target.localSec;
       }
       pendingSeekSecRef.current = null;
-      void vid
-        .play()
-        .then(() => {
-          setIsPlaying(true);
-          setIsBuffering(false);
-        })
-        .catch(() => setIsPlaying(false));
+      if (isPlayingRef.current) {
+        void vid
+          .play()
+          .then(() => {
+            setIsPlaying(true);
+            setIsBuffering(false);
+          })
+          .catch(() => setIsPlaying(false));
+      } else {
+        setIsBuffering(false);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [renderMode]);
@@ -465,11 +482,38 @@ export const Entrance3DPathwayView: React.FC<Entrance3DPathwayViewProps> = ({
     if (next === renderMode) return;
     setVideoError(null);
     seek3DRef.current = next === 'animated3d' ? currentTime : null;
-    isPlayingRef.current = true;
-    setIsPlaying(true);
     setRenderMode(next);
     if (next === 'animated3d') {
       videoRef.current?.pause();
+    }
+  };
+
+  const handleStartWalk = () => {
+    setWalkStarted(true);
+    setIsPlaying(true);
+    isPlayingRef.current = true;
+    if (renderMode === 'animated3d') {
+      if (voiceEnabledRef.current) {
+        lastSpokenCueKeyRef.current = `${mode}:${narratorVoice}:${activeCue.id}`;
+        void playCueVoice(activeCue, narratorVoice);
+      }
+      return;
+    }
+    const vid = videoRef.current;
+    if (vid) {
+      vid.muted = true;
+      vid.playbackRate = speedRef.current;
+      void vid
+        .play()
+        .then(() => {
+          setIsPlaying(true);
+          setIsBuffering(false);
+          if (voiceEnabledRef.current) {
+            lastSpokenCueKeyRef.current = `${mode}:${narratorVoice}:${activeCue.id}`;
+            void playCueVoice(activeCue, narratorVoice);
+          }
+        })
+        .catch(() => setIsPlaying(false));
     }
   };
 
@@ -478,6 +522,10 @@ export const Entrance3DPathwayView: React.FC<Entrance3DPathwayViewProps> = ({
   }, []);
 
   const handleTogglePlay = () => {
+    if (!walkStarted) {
+      handleStartWalk();
+      return;
+    }
     if (renderMode === 'animated3d') {
       const next = !isPlaying;
       setIsPlaying(next);
@@ -535,6 +583,7 @@ export const Entrance3DPathwayView: React.FC<Entrance3DPathwayViewProps> = ({
   };
 
   const handleReplay = () => {
+    setWalkStarted(true);
     setCurrentTime(0);
     currentTimeRef.current = 0;
     stopAudio();
@@ -579,6 +628,30 @@ export const Entrance3DPathwayView: React.FC<Entrance3DPathwayViewProps> = ({
     setSpeed((prev) => (prev === 1 ? 1.25 : prev === 1.25 ? 0.75 : 1));
   };
 
+  const handleNextJunction = () => {
+    const nextCue = cues[activeCueIndex + 1] ?? cues[0];
+    if (!nextCue) return;
+    const targetSec = Math.max(0, Math.min(duration, nextCue.atProgress * duration));
+    if (renderMode === 'animated3d') {
+      seek3DRef.current = targetSec;
+    } else {
+      const target = resolveSeekTarget(targetSec);
+      if (target.idx !== safeClipIndex) {
+        setClipIndex(target.idx);
+        pendingSeekSecRef.current = target.localSec;
+      } else if (videoRef.current) {
+        videoRef.current.currentTime = target.localSec;
+        pendingSeekSecRef.current = null;
+      }
+    }
+    currentTimeRef.current = targetSec;
+    setCurrentTime(targetSec);
+    lastSpokenCueKeyRef.current = '';
+    setStartToast(nextCue.title);
+    if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = window.setTimeout(() => setStartToast(null), 1800);
+  };
+
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden rounded-xl border border-slate-800 bg-black text-white shadow-2xl">
       {/* Optional Voice Audio Track (video stays muted; voice plays only when toggled ON inside) */}
@@ -615,17 +688,24 @@ export const Entrance3DPathwayView: React.FC<Entrance3DPathwayViewProps> = ({
               key={`${renderMode}:${videoUrl}`}
               src={videoUrl}
               muted
-              autoPlay
               loop={playlist.length <= 1}
               playsInline
               preload="auto"
               style={
-                activeClip?.isColorGradeFallback
-                  ? { filter: 'saturate(1.24) contrast(1.08) brightness(1.03)' }
+                renderMode === 'animated'
+                  ? {
+                      filter: activeClip?.isColorGradeFallback
+                        ? 'saturate(1.28) contrast(1.09) brightness(1.04) sepia(0.08)'
+                        : 'saturate(1.18) contrast(1.06) brightness(1.03) sepia(0.04)',
+                    }
                   : undefined
               }
-              onLoadStart={() => setIsBuffering(true)}
-              onWaiting={() => setIsBuffering(true)}
+              onLoadStart={() => {
+                if (isPlayingRef.current) setIsBuffering(true);
+              }}
+              onWaiting={() => {
+                if (isPlayingRef.current) setIsBuffering(true);
+              }}
               onLoadedMetadata={(e) => {
                 const vid = e.currentTarget;
                 vid.muted = true;
@@ -674,8 +754,8 @@ export const Entrance3DPathwayView: React.FC<Entrance3DPathwayViewProps> = ({
                 setIsBuffering(false);
                 setVideoError(
                   renderMode === 'animated'
-                    ? 'Animated video unavailable for this route. Switch to Original or 3D Walk.'
-                    : 'Original video unavailable for this route. Switch to Animated or 3D Walk.',
+                    ? 'Animated video unavailable for this route. Switch to Real Footage or 3D Glide.'
+                    : 'Real footage unavailable for this route. Switch to Animated or 3D Glide.',
                 );
               }}
               onClick={handleTogglePlay}
@@ -690,9 +770,36 @@ export const Entrance3DPathwayView: React.FC<Entrance3DPathwayViewProps> = ({
           </>
         )}
 
-        {/* Brief start-checkpoint pill (only shown for 2s when jumping straight to a junction) */}
-        {startToast && !videoError && (
-          <div className="pointer-events-none absolute top-3 left-1/2 z-20 -translate-x-1/2 rounded-full bg-black/70 px-3.5 py-1 text-xs font-semibold text-amber-300 backdrop-blur-sm">
+        {/* Minimal frosted top-left direction cue synced to active route segment */}
+        {!videoError && (
+          <div className="pointer-events-none absolute top-3 left-3 z-20 flex max-w-[78%] items-center gap-2 rounded-xl border border-white/15 bg-slate-950/78 px-3 py-1.5 shadow-lg">
+            <CueDirectionIcon cue={activeCue} />
+            <span className="truncate text-xs font-semibold text-white">
+              {activeCue.title}
+            </span>
+          </div>
+        )}
+
+        {/* Clean Start Walk Gate — video & 3D glide only start once user taps Start Walk */}
+        {!walkStarted && !videoError && (
+          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-slate-950/38 px-4 text-center">
+            <button
+              type="button"
+              onClick={handleStartWalk}
+              className="inline-flex min-h-[52px] items-center gap-2.5 rounded-full bg-amber-400 px-7 py-3 text-sm font-bold text-slate-950 shadow-2xl transition hover:bg-amber-300 active:scale-[0.98]"
+            >
+              <Play className="h-4 w-4 fill-current" />
+              Start Walk
+            </button>
+            <p className="mt-2.5 rounded-full bg-slate-950/75 px-3 py-1 text-[11px] font-medium text-slate-100">
+              {currentRouteLabel} · Press Start Walk when ready
+            </p>
+          </div>
+        )}
+
+        {/* Brief start-checkpoint pill (only shown for 2s when jumping to a junction) */}
+        {startToast && !videoError && walkStarted && (
+          <div className="pointer-events-none absolute top-14 left-1/2 z-20 -translate-x-1/2 rounded-full bg-slate-950/82 px-3.5 py-1 text-xs font-semibold text-amber-300 shadow-lg">
             {startToast}
           </div>
         )}
@@ -737,7 +844,7 @@ export const Entrance3DPathwayView: React.FC<Entrance3DPathwayViewProps> = ({
                     className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-bold text-white hover:bg-sky-400"
                   >
                     <Video className="h-3.5 w-3.5" />
-                    Original
+                    Real Footage
                   </button>
                 ) : (
                   <button
@@ -755,7 +862,7 @@ export const Entrance3DPathwayView: React.FC<Entrance3DPathwayViewProps> = ({
                   className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-emerald-400"
                 >
                   <Box className="h-3.5 w-3.5" />
-                  3D Walk
+                  3D Glide
                 </button>
               </div>
             </div>
@@ -829,23 +936,12 @@ export const Entrance3DPathwayView: React.FC<Entrance3DPathwayViewProps> = ({
         {/* Single Clean Mode + Voice + Optional Route Selector Row */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            {/* Original / Animated / 3D Walk */}
+            {/* Animated / Real Footage / 3D Glide */}
             <div className="inline-flex rounded-md border border-slate-700 bg-slate-900 p-0.5">
               <button
                 type="button"
-                onClick={() => handleSwitchRenderMode('video')}
-                className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-bold transition-colors ${
-                  renderMode === 'video'
-                    ? 'bg-sky-500 text-white'
-                    : 'text-slate-300 hover:bg-slate-800'
-                }`}
-              >
-                <Video className="h-3 w-3" />
-                Original
-              </button>
-              <button
-                type="button"
                 onClick={() => handleSwitchRenderMode('animated')}
+                title="Golden-hour animated route video"
                 className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-bold transition-colors ${
                   renderMode === 'animated'
                     ? 'bg-amber-400 text-slate-950'
@@ -857,7 +953,21 @@ export const Entrance3DPathwayView: React.FC<Entrance3DPathwayViewProps> = ({
               </button>
               <button
                 type="button"
+                onClick={() => handleSwitchRenderMode('video')}
+                title="Original campus video footage"
+                className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                  renderMode === 'video'
+                    ? 'bg-sky-500 text-white'
+                    : 'text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                <Video className="h-3 w-3" />
+                Real Footage
+              </button>
+              <button
+                type="button"
                 onClick={() => handleSwitchRenderMode('animated3d')}
+                title="Clean forward 3D street glide"
                 className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-bold transition-colors ${
                   renderMode === 'animated3d'
                     ? 'bg-emerald-500 text-slate-950'
@@ -865,7 +975,7 @@ export const Entrance3DPathwayView: React.FC<Entrance3DPathwayViewProps> = ({
                 }`}
               >
                 <Box className="h-3 w-3" />
-                3D Walk
+                3D Glide
               </button>
             </div>
 
@@ -887,6 +997,24 @@ export const Entrance3DPathwayView: React.FC<Entrance3DPathwayViewProps> = ({
                   </button>
                 ))}
               </div>
+            )}
+
+            <button
+              type="button"
+              onClick={handleNextJunction}
+              className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-amber-200 hover:bg-slate-800"
+            >
+              Next Junction
+            </button>
+
+            {onExitToMap && (
+              <button
+                type="button"
+                onClick={onExitToMap}
+                className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-700"
+              >
+                Exit to 2D Map
+              </button>
             )}
           </div>
 

@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Accessibility,
+  Bookmark,
   Box,
+  Check,
   CheckCircle2,
   Clapperboard,
   Clock,
   Compass,
   ExternalLink,
-  Globe,
   Headphones,
   ImageOff,
   ImagePlus,
@@ -16,17 +17,19 @@ import {
   MapPin,
   Navigation,
   Play,
+  ScanLine,
   Search,
-  Volume2,
+  Share2,
+  Smartphone,
   X,
 } from 'lucide-react';
 import { calculateAStarRoute } from '../shared/astar.ts';
 import { buildGpsCalibration, projectGpsToBlueprint } from '../navigation/liveGpsTracker.ts';
 import { requestCampusGpsFix, type GpsFixReading } from '../utils/campusGps.ts';
+import { shareCampusLocation } from '../utils/visitorPreferences.ts';
 import type { AStarResult, CampusLocation, LandmarkImageRecord, PathwayEdge } from '../shared/types.ts';
 import { CampusSvgMap } from '../components/CampusSvgMap.tsx';
 import { Campus3DView } from '../components/Campus3DView.tsx';
-import { CampusGoogleMapView } from '../components/CampusGoogleMapView.tsx';
 import { Entrance3DPathwayView } from '../components/Entrance3DPathwayView.tsx';
 import { VoiceOnlyGuideModal } from '../components/VoiceOnlyGuideModal.tsx';
 import {
@@ -41,13 +44,15 @@ interface CampusMapPageProps {
   landmarks: LandmarkImageRecord[];
   startLocationId: number | null;
   destinationLocationId: number | null;
+  favouriteIds?: number[];
+  onToggleFavourite?: (id: number) => void;
   onChangeStart: (id: number | null) => void;
   onChangeDestination: (id: number | null) => void;
   onOpenDetectLocation: () => void;
   onOpenAdminImageLibrary: () => void;
   onStartLiveAR: (route: AStarResult, startId: number, destId: number, accessibleOnly: boolean) => void;
-  viewMode?: '2d' | '3d' | 'google' | 'street';
-  onChangeViewMode?: (mode: '2d' | '3d' | 'google' | 'street') => void;
+  viewMode?: '2d' | '3d' | 'street';
+  onChangeViewMode?: (mode: '2d' | '3d' | 'street') => void;
 }
 
 const CATEGORIES = [
@@ -69,6 +74,8 @@ export const CampusMapPage: React.FC<CampusMapPageProps> = ({
   landmarks,
   startLocationId,
   destinationLocationId,
+  favouriteIds = [],
+  onToggleFavourite,
   onChangeStart,
   onChangeDestination,
   onOpenDetectLocation,
@@ -78,9 +85,9 @@ export const CampusMapPage: React.FC<CampusMapPageProps> = ({
   onChangeViewMode,
 }) => {
   const mapViewportRef = useRef<HTMLDivElement | null>(null);
-  const [internalViewMode, setInternalViewMode] = useState<'2d' | '3d' | 'google' | 'street'>('3d');
+  const [internalViewMode, setInternalViewMode] = useState<'2d' | '3d' | 'street'>('2d');
   const activeViewMode = controlledViewMode ?? internalViewMode;
-  const setViewMode = (next: '2d' | '3d' | 'google' | 'street') => {
+  const setViewMode = (next: '2d' | '3d' | 'street') => {
     if (onChangeViewMode) onChangeViewMode(next);
     else setInternalViewMode(next);
     if (next === 'street') {
@@ -99,6 +106,15 @@ export const CampusMapPage: React.FC<CampusMapPageProps> = ({
   const [voiceModalMode, setVoiceModalMode] = useState<PathwaySegmentMode | null>(null);
   const [startTyping, setStartTyping] = useState('');
   const [destTyping, setDestTyping] = useState('');
+  const [sharedLocId, setSharedLocId] = useState<number | null>(null);
+
+  const handleShareLocation = async (loc: CampusLocation) => {
+    const status = await shareCampusLocation(loc);
+    if (status === 'shared' || status === 'copied') {
+      setSharedLocId(loc.id);
+      window.setTimeout(() => setSharedLocId((curr) => (curr === loc.id ? null : curr)), 2200);
+    }
+  };
   const [gpsStatus, setGpsStatus] = useState<{
     busy: boolean;
     reading: GpsFixReading | null;
@@ -271,31 +287,43 @@ export const CampusMapPage: React.FC<CampusMapPageProps> = ({
         {/* Left Panel: Route Controls & Destination Directory */}
         <div className="flex flex-col gap-5 lg:col-span-5">
           {/* Route Planner Card */}
-          <div className="overflow-hidden rounded-2xl border border-sky-200/80 bg-white shadow-sm">
-            <div className="bg-gradient-to-r from-[#0B1E3B] via-[#12396B] to-[#0F766E] px-5 py-3.5 text-white">
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="border-b border-slate-100 px-5 py-4">
               <div className="flex items-center justify-between gap-2">
-                <h1 className="text-lg font-bold tracking-tight">A* Route Planner</h1>
-                <span className="rounded-md bg-white/15 px-2 py-0.5 text-[11px] font-semibold text-amber-200">
-                  AIT Campus Graph
-                </span>
+                <div>
+                  <h1 className="text-lg font-bold tracking-tight text-[#0B1E3B]">
+                    Outdoor Route Planner
+                  </h1>
+                  <p className="text-xs text-slate-500">
+                    Exterior walkways only · A* shortest path
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onOpenDetectLocation}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#0F766E]/30 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-[#0F766E] hover:bg-emerald-100 whitespace-nowrap"
+                >
+                  <ScanLine className="h-3.5 w-3.5" />
+                  Identify
+                </button>
               </div>
             </div>
             <div className="p-5">
 
-            <div className="mt-4 space-y-3">
+            <div className="space-y-3">
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <label className="block text-xs font-medium text-slate-600">
+                  <label className="block text-xs font-semibold text-slate-700">
                     Starting Location
                   </label>
                   <button
                     type="button"
                     disabled={gpsStatus.busy}
                     onClick={handleRequestGpsHere}
-                    className="inline-flex items-center gap-1 rounded-full bg-[#1A73E8] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#1557B0] disabled:opacity-60"
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#1A73E8] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#1557B0] disabled:opacity-60"
                   >
                     <LocateFixed className="h-3 w-3" />
-                    {gpsStatus.busy ? 'Asking GPS…' : gpsStatus.reading ? 'Refresh GPS' : 'Allow GPS'}
+                    {gpsStatus.busy ? 'Checking GPS…' : gpsStatus.reading ? 'Refresh GPS' : 'Use GPS'}
                   </button>
                 </div>
                 <div className="relative mt-1">
@@ -516,7 +544,7 @@ export const CampusMapPage: React.FC<CampusMapPageProps> = ({
                       </p>
                     )}
 
-                    <div className="mt-4 flex flex-wrap gap-2.5">
+                    <div className="mt-4 flex flex-wrap gap-2">
                       <button
                         type="button"
                         onClick={() => {
@@ -524,21 +552,36 @@ export const CampusMapPage: React.FC<CampusMapPageProps> = ({
                             onStartLiveAR(activeRoute, startLocationId, destinationLocationId, accessibleOnly);
                           }
                         }}
-                        className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-[#1A73E8] to-[#0F766E] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:opacity-95 whitespace-nowrap"
+                        className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#1A73E8] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1557B0] whitespace-nowrap"
                       >
                         <Navigation className="h-4 w-4" />
-                        Start Live Navigation
+                        Start Navigation
                       </button>
+                      {routeIncludesEntranceOrParking && (
+                        <button
+                          type="button"
+                          onClick={() => setViewMode('street')}
+                          className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#0F766E] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0d625b] whitespace-nowrap"
+                        >
+                          <Box className="h-4 w-4" />
+                          View 3D Walkthrough
+                        </button>
+                      )}
                     </div>
 
+                    <p className="mt-2.5 flex items-center gap-1.5 text-[11px] text-slate-500">
+                      <Smartphone className="h-3.5 w-3.5 shrink-0" />
+                      Live GPS walking navigation works best on a smartphone outdoors.
+                    </p>
+
                     {routeIncludesEntranceOrParking && (
-                      <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                      <div className="mt-2.5 grid grid-cols-2 gap-2">
                         <button
                           type="button"
                           onClick={() => setMovieModalOpen(true)}
-                          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-rose-600 to-amber-500 px-3 py-2 text-xs font-bold text-white shadow-sm transition hover:opacity-95 whitespace-nowrap"
+                          className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 whitespace-nowrap"
                         >
-                          <Play className="h-3.5 w-3.5 fill-current" />
+                          <Play className="h-3.5 w-3.5 text-[#1A73E8]" />
                           Route Video
                         </button>
                         <button
@@ -547,18 +590,10 @@ export const CampusMapPage: React.FC<CampusMapPageProps> = ({
                             setVoiceModalMode(streetMode);
                             setVoiceModalOpen(true);
                           }}
-                          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700 whitespace-nowrap"
+                          className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 whitespace-nowrap"
                         >
-                          <Headphones className="h-3.5 w-3.5" />
-                          Voice Only
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setViewMode('street')}
-                          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 whitespace-nowrap"
-                        >
-                          <Clapperboard className="h-3.5 w-3.5" />
-                          Open Inline
+                          <Headphones className="h-3.5 w-3.5 text-[#0F766E]" />
+                          Voice Guide
                         </button>
                       </div>
                     )}
@@ -599,8 +634,7 @@ export const CampusMapPage: React.FC<CampusMapPageProps> = ({
           </div>
 
           {/* Searchable Destination Directory */}
-          <div className="overflow-hidden rounded-2xl border border-amber-200/80 bg-white shadow-sm">
-            <div className="h-1.5 bg-gradient-to-r from-amber-500 via-rose-500 to-indigo-600" />
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="p-5">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold text-[#0B1E3B]">Campus Directory</h2>
@@ -722,47 +756,11 @@ export const CampusMapPage: React.FC<CampusMapPageProps> = ({
                   {activeRoute.totalDistanceMeters} m · {formatDuration(activeRoute.estimatedDurationSec)}
                 </div>
               )}
-              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('3d')}
-                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
-                    activeViewMode === '3d'
-                      ? 'bg-[#0B1E3B] text-white shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Box className="h-3.5 w-3.5" />
-                  3D Campus
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('google')}
-                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
-                    activeViewMode === 'google'
-                      ? 'bg-[#1A73E8] text-white shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Globe className="h-3.5 w-3.5" />
-                  Google Map
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('street')}
-                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
-                    activeViewMode === 'street'
-                      ? 'bg-emerald-700 text-white shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Clapperboard className="h-3.5 w-3.5" />
-                  Video / Animated
-                </button>
+              <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5">
                 <button
                   type="button"
                   onClick={() => setViewMode('2d')}
-                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                     activeViewMode === '2d'
                       ? 'bg-white text-[#0B1E3B] shadow-sm'
                       : 'text-slate-600 hover:text-slate-900'
@@ -773,21 +771,27 @@ export const CampusMapPage: React.FC<CampusMapPageProps> = ({
                 </button>
                 <button
                   type="button"
-                  disabled={!activeRoute?.found || !startLocationId || !destinationLocationId}
-                  title={
-                    activeRoute?.found
-                      ? 'Start Turn-by-Turn Pedestrian Navigation'
-                      : 'Select Start & Destination to start navigation'
-                  }
-                  onClick={() => {
-                    if (activeRoute?.found && startLocationId && destinationLocationId) {
-                      onStartLiveAR(activeRoute, startLocationId, destinationLocationId, accessibleOnly);
-                    }
-                  }}
-                  className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold text-[#1A73E8] transition-colors hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-40"
+                  onClick={() => setViewMode('3d')}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                    activeViewMode === '3d'
+                      ? 'bg-[#0B1E3B] text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
                 >
-                  <Navigation className="h-3.5 w-3.5" />
-                  Navigate
+                  <Box className="h-3.5 w-3.5" />
+                  3D Overview
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('street')}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                    activeViewMode === 'street'
+                      ? 'bg-[#0F766E] text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Clapperboard className="h-3.5 w-3.5" />
+                  Walkthrough
                 </button>
               </div>
             </div>
@@ -801,7 +805,7 @@ export const CampusMapPage: React.FC<CampusMapPageProps> = ({
                 </div>
                 <div className="mt-0.5 text-[11px] text-slate-700">
                   {streetMode === 'reverse'
-                    ? 'Two-Wheeler Parking → Main Entrance Gate — Original, Animated & 3D Walk modes, live corner minimap, and optional voice.'
+                    ? 'Two-Wheeler Parking → Main Entrance Gate — Animated, Real Footage & 3D Glide modes, live corner minimap, and optional voice.'
                     : streetMode === 'jct2_admin'
                       ? 'Direct Boulevard: Junction 2 (BGS Block I) → Print Point → Royal Palm Median → Administrative Block.'
                       : streetMode === 'jct3_admin'
@@ -819,7 +823,7 @@ export const CampusMapPage: React.FC<CampusMapPageProps> = ({
                       : streetMode === 'd_block_jct2'
                       ? isInsideEBlock
                         ? `${rawDestLoc?.name} is inside E-Block — showing D-Block → Junction 2 (opposite Canteen, beside E-Block).`
-                        : 'Alternate Road: D-Block → Junction 2 (opposite Canteen & beside E-Block) — Original, Animated & 3D Walk modes.'
+                        : 'Alternate Road: D-Block → Junction 2 (opposite Canteen & beside E-Block) — Animated, Real Footage & 3D Glide modes.'
                       : streetMode === 'entrance_e_block'
                       ? isInsideEBlock
                         ? `${rawDestLoc?.name} is inside E-Block — showing Main Entrance → Junction 1 → Canteen → E-Block entrance.`
@@ -829,28 +833,28 @@ export const CampusMapPage: React.FC<CampusMapPageProps> = ({
                           ? `${rawDestLoc?.name} is inside E-Block — showing Junction 1 → Canteen → E-Block entrance.`
                           : 'Junction 1 (Left Turn) → Canteen Footbridge → E-Block (B & C Block inside).'
                         : streetMode === 'entrance_bgs2'
-                          ? 'Connected Route: Main Entrance Gate → Junction 1 → BGS Block II — Original, Animated & 3D Walk modes.'
+                          ? 'Connected Route: Main Entrance Gate → Junction 1 → BGS Block II — Animated, Real Footage & 3D Glide modes.'
                           : streetMode === 'bgs2'
-                            ? 'Junction 1 (Left Turn) → BGS Block II & C-Block Plaza — Original, Animated & 3D Walk modes.'
+                            ? 'Junction 1 (Left Turn) → BGS Block II & C-Block Plaza — Animated, Real Footage & 3D Glide modes.'
                         : streetMode === 'entrance_d_block'
-                          ? 'Connected Route: Main Entrance Gate → Junction 1 → D-Block (AIT Main Building) — Original, Animated & 3D Walk modes.'
+                          ? 'Connected Route: Main Entrance Gate → Junction 1 → D-Block (AIT Main Building) — Animated, Real Footage & 3D Glide modes.'
                           : streetMode === 'd_block'
-                            ? 'Junction 1 (Left Turn) → D-Block (AIT Main Building) — Original, Animated & 3D Walk modes.'
+                            ? 'Junction 1 (Left Turn) → D-Block (AIT Main Building) — Animated, Real Footage & 3D Glide modes.'
                         : streetMode === 'entrance_staff_parking'
-                          ? 'Connected Route: Main Entrance Gate → Junction 1 → Staff 4-Wheeler Parking — Original, Animated & 3D Walk modes.'
+                          ? 'Connected Route: Main Entrance Gate → Junction 1 → Staff 4-Wheeler Parking — Animated, Real Footage & 3D Glide modes.'
                           : streetMode === 'staff_parking'
-                            ? 'Junction 1 → Staff 4-Wheeler Parking — Original, Animated & 3D Walk modes.'
+                            ? 'Junction 1 → Staff 4-Wheeler Parking — Animated, Real Footage & 3D Glide modes.'
                             : streetMode === 'entrance_aibm'
-                              ? 'Connected Route: Main Entrance Gate → Junction 1 → AIBM Block — Original, Animated & 3D Walk modes.'
+                              ? 'Connected Route: Main Entrance Gate → Junction 1 → AIBM Block — Animated, Real Footage & 3D Glide modes.'
                               : streetMode === 'aibm'
-                                ? 'Junction 1 → AIBM Block (past Polytechnic) — Original, Animated & 3D Walk modes.'
+                                ? 'Junction 1 → AIBM Block (past Polytechnic) — Animated, Real Footage & 3D Glide modes.'
                                 : streetMode === 'entrance_polytechnic'
-                                  ? 'Connected Route: Main Entrance Gate → Junction 1 → Polytechnic — Original, Animated & 3D Walk modes.'
+                                  ? 'Connected Route: Main Entrance Gate → Junction 1 → Polytechnic — Animated, Real Footage & 3D Glide modes.'
                                   : streetMode === 'junction1'
-                                    ? 'Main Entrance Gate → Junction 1 — Original, Animated & 3D Walk modes.'
+                                    ? 'Main Entrance Gate → Junction 1 — Animated, Real Footage & 3D Glide modes.'
                                     : streetMode === 'polytechnic'
-                                      ? 'Junction 1 → Adichunchanagiri Polytechnic — Original, Animated & 3D Walk modes.'
-                                      : 'Main Entrance Gate → Two-Wheeler Parking — Original, Animated & 3D Walk modes, live corner minimap, and optional voice.'}
+                                      ? 'Junction 1 → Adichunchanagiri Polytechnic — Animated, Real Footage & 3D Glide modes.'
+                                      : 'Main Entrance Gate → Two-Wheeler Parking — Animated, Real Footage & 3D Glide modes, live corner minimap, and optional voice.'}
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -885,7 +889,7 @@ export const CampusMapPage: React.FC<CampusMapPageProps> = ({
             </div>
           )}
 
-          <div ref={mapViewportRef} className="h-[560px] w-full scroll-mt-20">
+          <div ref={mapViewportRef} className="h-[520px] w-full scroll-mt-20 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             {activeViewMode === 'street' ? (
               <Entrance3DPathwayView
                 initialMode={streetMode}
@@ -893,6 +897,7 @@ export const CampusMapPage: React.FC<CampusMapPageProps> = ({
                 startLabel={resolvedStreetStart.startLabel}
                 showIntroPoster={false}
                 autoStartVoice={false}
+                onExitToMap={() => setViewMode('2d')}
                 onSwitchToVoiceOnly={(m) => {
                   setVoiceModalMode(m);
                   setVoiceModalOpen(true);
@@ -906,21 +911,6 @@ export const CampusMapPage: React.FC<CampusMapPageProps> = ({
                 startLocationId={startLocationId}
                 destinationLocationId={destinationLocationId}
                 selectedLocationId={selectedDetailsId}
-                onSelectLocation={(loc) => {
-                  setSelectedDetailsId(loc.id);
-                  if (loc.walkable && loc.nodeType !== 'junction') {
-                    onChangeDestination(loc.id);
-                  }
-                }}
-              />
-            ) : activeViewMode === 'google' ? (
-              <CampusGoogleMapView
-                locations={locations}
-                activeRoute={activeRoute}
-                startLocationId={startLocationId}
-                destinationLocationId={destinationLocationId}
-                selectedLocationId={selectedDetailsId}
-                onOpenAdminCalibration={onOpenAdminImageLibrary}
                 onSelectLocation={(loc) => {
                   setSelectedDetailsId(loc.id);
                   if (loc.walkable && loc.nodeType !== 'junction') {
@@ -977,6 +967,54 @@ export const CampusMapPage: React.FC<CampusMapPageProps> = ({
               <p className="mt-2.5 text-sm leading-relaxed text-slate-600">
                 {selectedLocation.description}
               </p>
+
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                {selectedLocation.walkable && selectedLocation.nodeType !== 'junction' && (
+                  <button
+                    type="button"
+                    onClick={() => onChangeDestination(selectedLocation.id)}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#1A73E8] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1557B0]"
+                  >
+                    <Navigation className="h-3.5 w-3.5" />
+                    Navigate Here
+                  </button>
+                )}
+                {onToggleFavourite && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleFavourite(selectedLocation.id)}
+                    className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                      favouriteIds.includes(selectedLocation.id)
+                        ? 'border-[#0F766E]/40 bg-emerald-50 text-[#0F766E]'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Bookmark
+                      className={`h-3.5 w-3.5 ${
+                        favouriteIds.includes(selectedLocation.id) ? 'fill-current' : ''
+                      }`}
+                    />
+                    {favouriteIds.includes(selectedLocation.id) ? 'Saved' : 'Save'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleShareLocation(selectedLocation)}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  {sharedLocId === selectedLocation.id ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-[#0F766E]" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Share2 className="h-3.5 w-3.5" />
+                      Share
+                    </>
+                  )}
+                </button>
+              </div>
 
               {/* Authentic Building Photographs or "AIT photograph required" Placeholder */}
               <div className="mt-4 border-t border-slate-100 pt-4">

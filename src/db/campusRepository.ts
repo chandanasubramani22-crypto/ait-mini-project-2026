@@ -302,12 +302,16 @@ export async function ensureSeededCampusData(forceResetToBlueprint = false) {
 
 export async function ensureOfficialPhotoLibrarySeeded() {
   const existingOfficial = await db
-    .select({ id: landmarkImages.id })
+    .select({ id: landmarkImages.id, imageDataUrl: landmarkImages.imageDataUrl })
     .from(landmarkImages)
-    .where(eq(landmarkImages.sourceType, 'official_ait'))
-    .limit(1);
+    .where(eq(landmarkImages.sourceType, 'official_ait'));
 
-  if (existingOfficial.length > 0) {
+  const existingPaths = new Set(existingOfficial.map((row) => row.imageDataUrl));
+  const missingItems = AIT_OFFICIAL_PHOTO_LIBRARY.filter(
+    (item) => !existingPaths.has(item.localPath),
+  );
+
+  if (missingItems.length === 0) {
     await syncReferenceDescriptorsAndFlags();
     return false;
   }
@@ -316,7 +320,7 @@ export async function ensureOfficialPhotoLibrarySeeded() {
   const slugToId = new Map<string, number>();
   for (const loc of locs) slugToId.set(loc.slug, loc.id);
 
-  for (const item of AIT_OFFICIAL_PHOTO_LIBRARY) {
+  for (const item of missingItems) {
     const locationId = slugToId.get(item.locationSlug);
     if (!locationId) continue;
 
@@ -339,6 +343,9 @@ export async function ensureOfficialPhotoLibrarySeeded() {
     });
   }
 
+  if (existingOfficial.length > 0) {
+    await syncReferenceDescriptorsAndFlags();
+  }
   return true;
 }
 
@@ -360,6 +367,7 @@ export async function getCampusBundle() {
 
 export async function getVerifiedLandmarks() {
   try {
+    await ensureSeededCampusData();
     return await db
       .select({
         id: landmarkImages.id,

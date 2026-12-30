@@ -46,15 +46,15 @@ const STYLE_PALETTES: Record<
   }
 > = {
   golden: {
-    bg: 0x9ec9e6,
-    fog: 0xd9e8ef,
-    fogDensity: 0.0082,
-    sunColor: 0xfff1cc,
-    sunIntensity: 2.35,
-    hemiSky: 0xaad6ff,
-    hemiGround: 0x8f7d5e,
-    hemiIntensity: 1.05,
-    exposure: 1.08,
+    bg: 0x99cbe8,
+    fog: 0xe8dfd0,
+    fogDensity: 0.0068,
+    sunColor: 0xffe4b3,
+    sunIntensity: 2.65,
+    hemiSky: 0x9ed4ff,
+    hemiGround: 0x9a825c,
+    hemiIntensity: 1.1,
+    exposure: 1.12,
   },
   graphic: {
     bg: 0x7cbde8,
@@ -242,6 +242,10 @@ export const EntranceAnimated3DPlayer: React.FC<EntranceAnimated3DPlayerProps> =
 
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
     const resources: EntranceSceneResources = buildEntranceToTwoWheelerScene(maxAniso);
+    // Keep street view completely clean and character-free to match reference golden-hour video
+    for (const w of resources.animatedWalkers) {
+      w.group.visible = false;
+    }
     scene.add(resources.group);
 
     if (!isSoftwareGl) {
@@ -297,11 +301,11 @@ export const EntranceAnimated3DPlayer: React.FC<EntranceAnimated3DPlayerProps> =
         camera.position.set(_pos.x + 20, 22, _pos.z + 24);
         controls.target.set(_pos.x - 4, 1.5, _pos.z - 12);
       } else if (preset === 'chase') {
-        camera.position.set(_pos.x - _tan.x * 7.5, 4.4, _pos.z - _tan.z * 7.5);
-        controls.target.set(_pos.x + _tan.x * 11, 1.6, _pos.z + _tan.z * 11);
+        camera.position.set(_pos.x - _tan.x * 8.5, 4.6, _pos.z - _tan.z * 8.5);
+        controls.target.set(_pos.x + _tan.x * 15, 1.65, _pos.z + _tan.z * 15);
       } else {
-        camera.position.set(_pos.x, 1.72, _pos.z);
-        controls.target.set(_pos.x + _tan.x * 14, 1.62, _pos.z + _tan.z * 14);
+        camera.position.set(_pos.x, 1.78, _pos.z);
+        controls.target.set(_pos.x + _tan.x * 18, 1.68, _pos.z + _tan.z * 18);
       }
       controls.update();
     };
@@ -406,15 +410,6 @@ export const EntranceAnimated3DPlayer: React.FC<EntranceAnimated3DPlayerProps> =
         s.obj.rotation.z = s.baseRotZ + Math.sin(elapsedTotal * 1.15 + s.phase) * s.amp;
       }
 
-      // Animate the two college students walking down Route 1 with alternating stride
-      for (const w of resources.animatedWalkers) {
-        const walkLoop = (elapsedTotal * 0.9 + w.offset) % 36;
-        w.group.position.set(w.baseX, 0, w.baseZ - walkLoop * 0.85);
-        const stride = Math.sin(elapsedTotal * 5.2 + w.offset) * 0.38;
-        w.leftLeg.rotation.x = stride;
-        w.rightLeg.rotation.x = -stride;
-      }
-
       updateRouteIndicators(curve, t, elapsedTotal);
 
       // Camera transition & mode handling
@@ -446,20 +441,18 @@ export const EntranceAnimated3DPlayer: React.FC<EntranceAnimated3DPlayerProps> =
         controls.update();
       } else if (preset === 'chase') {
         controls.enabled = false;
-        _camGoal.set(_pos.x - _tan.x * 7.8, 4.35, _pos.z - _tan.z * 7.8);
-        _look.set(_pos.x + _tan.x * 12, 1.65, _pos.z + _tan.z * 12);
+        _camGoal.set(_pos.x - _tan.x * 8.5, 4.6, _pos.z - _tan.z * 8.5);
+        _look.set(_pos.x + _tan.x * 15, 1.65, _pos.z + _tan.z * 15);
         camera.position.lerp(_camGoal, 1 - Math.exp(-4.5 * dt));
         controls.target.lerp(_look, 1 - Math.exp(-6.0 * dt));
         camera.lookAt(controls.target);
       } else {
-        // First-person realistic walking view matching the video eye height & slight step bob
+        // Clean forward eye-level street glide along road centerline
         controls.enabled = false;
-        const bob = isPlayingRef.current ? Math.sin(elapsedTotal * 6.4) * 0.035 : 0;
-        const swayX = isPlayingRef.current ? Math.cos(elapsedTotal * 3.2) * 0.02 : 0;
-        _camGoal.set(_pos.x + swayX, 1.72 + bob, _pos.z);
-        _look.set(_pos.x + _tan.x * 15, 1.64 + bob * 0.5, _pos.z + _tan.z * 15);
-        camera.position.lerp(_camGoal, 1 - Math.exp(-8.0 * dt));
-        controls.target.lerp(_look, 1 - Math.exp(-8.0 * dt));
+        _camGoal.set(_pos.x, 1.78, _pos.z);
+        _look.set(_pos.x + _tan.x * 18, 1.68, _pos.z + _tan.z * 18);
+        camera.position.lerp(_camGoal, 1 - Math.exp(-7.5 * dt));
+        controls.target.lerp(_look, 1 - Math.exp(-7.5 * dt));
         camera.lookAt(controls.target);
       }
 

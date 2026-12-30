@@ -421,16 +421,17 @@ export function buildEntranceToTwoWheelerScene(maxAniso: number): EntranceSceneR
     });
   };
 
-  // ---------- GRADIENT SKY DOME (bright Chikkamagaluru blue-to-warm-horizon daylight) ----------
+  // ---------- GRADIENT SKY DOME (warm golden-hour Chikkamagaluru sky matching reference video) ----------
   const skyTex = makeCanvasTexture(
     64,
     256,
     (ctx, w, h) => {
       const grad = ctx.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0.0, '#2c6fb8');
-      grad.addColorStop(0.32, '#62a4dc');
-      grad.addColorStop(0.56, '#b8dcf0');
-      grad.addColorStop(0.72, '#f5ebd6');
+      grad.addColorStop(0.0, '#2e6eb5');
+      grad.addColorStop(0.28, '#5f9ed6');
+      grad.addColorStop(0.49, '#b9d9ee');
+      grad.addColorStop(0.64, '#f8e6c4');
+      grad.addColorStop(0.75, '#f2d0a0');
       grad.addColorStop(1.0, '#c8b48e');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);
@@ -449,28 +450,153 @@ export function buildEntranceToTwoWheelerScene(maxAniso: number): EntranceSceneR
   mats.push(skyMat);
 
   // ---------- PROCEDURAL PBR TEXTURES ----------
-  // 1) Weathered sunlit gray asphalt road with fine grain & tire wear
+  // 1) Clean dark charcoal campus asphalt road with crisp dashed white center lane & edge lines
+  //    (shared across ALL 11 road extension modules so every route matches the reference video!)
   const asphaltTex = makeCanvasTexture(
     512,
     512,
     (ctx, w, h) => {
-      ctx.fillStyle = '#9f998c';
+      ctx.fillStyle = '#383d45';
       ctx.fillRect(0, 0, w, h);
-      for (let i = 0; i < 8000; i++) {
+      // Subtle aggregate stone grain
+      for (let i = 0; i < 6500; i++) {
         const x = rand() * w;
         const y = rand() * h;
-        const v = 128 + Math.floor(rand() * 54);
-        ctx.fillStyle = `rgba(${v},${v - 4},${v - 12},0.34)`;
-        ctx.fillRect(x, y, 2 + rand() * 3, 2 + rand() * 3);
+        const v = 46 + Math.floor(rand() * 32);
+        ctx.fillStyle = `rgba(${v + 2},${v + 3},${v + 7},0.34)`;
+        ctx.fillRect(x, y, 2 + rand() * 2.5, 2 + rand() * 2.5);
       }
-      // Subtle tire track darkening
-      ctx.fillStyle = 'rgba(68,66,62,0.16)';
-      ctx.fillRect(w * 0.2, 0, w * 0.14, h);
-      ctx.fillRect(w * 0.66, 0, w * 0.14, h);
+      // Subtle tire-wear track sheen
+      ctx.fillStyle = 'rgba(26,29,34,0.22)';
+      ctx.fillRect(w * 0.19, 0, w * 0.16, h);
+      ctx.fillRect(w * 0.65, 0, w * 0.16, h);
+      // Crisp white edge shoulder lines
+      ctx.fillStyle = 'rgba(241,245,249,0.88)';
+      ctx.fillRect(w * 0.032, 0, w * 0.022, h);
+      ctx.fillRect(w * 0.946, 0, w * 0.022, h);
+      // Crisp white dashed center lane divider matching reference video
+      ctx.fillStyle = 'rgba(248,250,252,0.92)';
+      const dashLen = h * 0.24;
+      const gapLen = h * 0.26;
+      for (let y = h * 0.04; y < h; y += dashLen + gapLen) {
+        ctx.fillRect(w * 0.486, y, w * 0.028, dashLen);
+      }
     },
     maxAniso,
     1,
     10,
+    texs,
+  );
+
+  // 1c) Signature black-and-white painted campus curb blocks (seen on EVERY road in reference video)
+  const bwCurbTex = makeCanvasTexture(
+    256,
+    128,
+    (ctx, w, h) => {
+      const blocks = 2;
+      const bw = w / blocks;
+      for (let i = 0; i < blocks; i++) {
+        ctx.fillStyle = i % 2 === 0 ? '#1e2329' : '#f4f6f8';
+        ctx.fillRect(i * bw, 0, bw, h);
+        // Subtle weathering edge seam
+        ctx.fillStyle = 'rgba(0,0,0,0.16)';
+        ctx.fillRect(i * bw, 0, 3, h);
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.12)';
+      ctx.fillRect(0, h - 10, w, 10);
+    },
+    maxAniso,
+    24,
+    1,
+    texs,
+  );
+
+  // 1d) Ashlar cut stone-brick pillar texture for AIT Main Entrance Gate
+  const stoneBrickTex = makeCanvasTexture(
+    256,
+    512,
+    (ctx, w, h) => {
+      ctx.fillStyle = '#d8d5cc'; // pale cream mortar
+      ctx.fillRect(0, 0, w, h);
+      const rows = 14;
+      const rh = h / rows;
+      for (let r = 0; r < rows; r++) {
+        const cols = r % 2 === 0 ? 3 : 4;
+        const cw = w / cols;
+        for (let c = 0; c < cols; c++) {
+          const shade = Math.floor((rand() - 0.5) * 26);
+          const rr = 88 + shade;
+          const gg = 97 + shade;
+          const bb = 110 + shade;
+          ctx.fillStyle = `rgb(${rr},${gg},${bb})`;
+          ctx.fillRect(c * cw + 3, r * rh + 3, cw - 6, rh - 6);
+          ctx.fillStyle = 'rgba(255,255,255,0.08)';
+          ctx.fillRect(c * cw + 3, r * rh + 3, cw - 6, 4);
+        }
+      }
+    },
+    maxAniso,
+    1,
+    1,
+    texs,
+  );
+
+  // 1e) Archway cream-sandstone fascia texture with crisp AIT name & crest
+  const mainGateArchTex = makeCanvasTexture(
+    1024,
+    160,
+    (ctx, w, h) => {
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, '#f3d7a4');
+      grad.addColorStop(0.5, '#e8c488');
+      grad.addColorStop(1, '#d3a966');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#8b5e28';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(10, 12, w - 20, h - 24);
+      ctx.fillStyle = '#432810';
+      ctx.font = 'bold 38px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('ADICHUNCHANAGIRI INSTITUTE OF TECHNOLOGY', w / 2, h / 2 + 2);
+    },
+    maxAniso,
+    1,
+    1,
+    texs,
+  );
+
+  // 1f) Warm terracotta Admin Block gridded window facade texture (matches reference video)
+  const adminFacadeTex = makeCanvasTexture(
+    512,
+    256,
+    (ctx, w, h) => {
+      ctx.fillStyle = '#d3a294';
+      ctx.fillRect(0, 0, w, h);
+      const floors = 4;
+      const bays = 12;
+      const fh = h / floors;
+      const bw = w / bays;
+      for (let f = 0; f < floors; f++) {
+        // Horizontal cream cornice band per floor
+        ctx.fillStyle = '#efe3da';
+        ctx.fillRect(0, f * fh, w, 7);
+        for (let b = 0; b < bays; b++) {
+          ctx.fillStyle = '#475569';
+          ctx.fillRect(b * bw + 8, f * fh + 16, bw - 16, fh - 28);
+          // Warm sky reflection tint in glass panes
+          ctx.fillStyle = 'rgba(186,214,235,0.34)';
+          ctx.fillRect(b * bw + 10, f * fh + 18, (bw - 20) * 0.45, fh - 32);
+          // Vertical white mullion
+          ctx.fillStyle = '#e5dcd5';
+          ctx.fillRect(b * bw + bw / 2 - 1, f * fh + 16, 2, fh - 28);
+        }
+      }
+    },
+    maxAniso,
+    1,
+    1,
     texs,
   );
 
@@ -910,36 +1036,68 @@ export function buildEntranceToTwoWheelerScene(maxAniso: number): EntranceSceneR
     group.add(dBar);
   }
 
-  // ---------- CONCRETE CURBS & LEFT SIDEWALK (with Path 1 ramp gap at Z = -47.5 .. -56.5) ----------
-  const curbMat = new THREE.MeshStandardMaterial({ color: 0xcbd0d3, roughness: 0.88 });
-  const soilMat = new THREE.MeshStandardMaterial({ color: 0x8f775c, roughness: 0.96 });
-  mats.push(curbMat, soilMat);
+  // ---------- BLACK-AND-WHITE STRIPED CONCRETE CURBS & LEFT SIDEWALK (matches reference video) ----------
+  const curbMat = new THREE.MeshStandardMaterial({ map: bwCurbTex, roughness: 0.78 });
+  const sidewalkTopMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.88 });
+  const soilMat = new THREE.MeshStandardMaterial({ color: 0x6b563e, roughness: 0.96 });
+  const hedgeBorderMat = new THREE.MeshStandardMaterial({ color: 0x2f6d24, roughness: 0.86 });
+  const hedgeBrightMat = new THREE.MeshStandardMaterial({ color: 0x529132, roughness: 0.84 });
+  mats.push(curbMat, sidewalkTopMat, soilMat, hedgeBorderMat, hedgeBrightMat);
 
   // Left sidewalk segment 1 (Main gate Z = +8 to ramp Z = -47.5)
   const sw1Geo = new THREE.BoxGeometry(2.2, 0.24, 55.5);
-  const sw1 = new THREE.Mesh(sw1Geo, curbMat);
+  const sw1 = new THREE.Mesh(sw1Geo, sidewalkTopMat);
   sw1.position.set(-5.9, 0.12, -19.75);
   sw1.receiveShadow = true;
   sw1.castShadow = true;
-  group.add(sw1);
-  geos.push(sw1Geo);
+  const sw1FaceGeo = new THREE.BoxGeometry(0.14, 0.25, 55.5);
+  const sw1Face = new THREE.Mesh(sw1FaceGeo, curbMat);
+  sw1Face.position.set(-4.82, 0.125, -19.75);
+  group.add(sw1, sw1Face);
+  geos.push(sw1Geo, sw1FaceGeo);
+
+  // Trimmed lush green border hedge along left sidewalk (matching reference video)
+  const hedgeLGeo = new THREE.BoxGeometry(0.95, 0.56, 48);
+  const hedgeL = new THREE.Mesh(hedgeLGeo, hedgeBorderMat);
+  hedgeL.position.set(-6.5, 0.5, -19);
+  hedgeL.castShadow = true;
+  hedgeL.receiveShadow = true;
+  const hedgeLTopGeo = new THREE.BoxGeometry(0.75, 0.14, 47.6);
+  const hedgeLTop = new THREE.Mesh(hedgeLTopGeo, hedgeBrightMat);
+  hedgeLTop.position.set(-6.5, 0.8, -19);
+  group.add(hedgeL, hedgeLTop);
+  geos.push(hedgeLGeo, hedgeLTopGeo);
 
   // Left sidewalk segment 2 (after ramp Z = -56.5 to Z = -82)
   const sw2Geo = new THREE.BoxGeometry(2.2, 0.24, 25.5);
-  const sw2 = new THREE.Mesh(sw2Geo, curbMat);
+  const sw2 = new THREE.Mesh(sw2Geo, sidewalkTopMat);
   sw2.position.set(-5.9, 0.12, -69.25);
   sw2.receiveShadow = true;
   sw2.castShadow = true;
-  group.add(sw2);
-  geos.push(sw2Geo);
+  const sw2FaceGeo = new THREE.BoxGeometry(0.14, 0.25, 25.5);
+  const sw2Face = new THREE.Mesh(sw2FaceGeo, curbMat);
+  sw2Face.position.set(-4.82, 0.125, -69.25);
+  group.add(sw2, sw2Face);
+  geos.push(sw2Geo, sw2FaceGeo);
 
-  // Right curb along Play Ground
+  // Right black-and-white striped curb along Play Ground
   const rcGeo = new THREE.BoxGeometry(1.1, 0.22, 96);
-  const rightCurb = new THREE.Mesh(rcGeo, curbMat);
+  const rightCurb = new THREE.Mesh(rcGeo, sidewalkTopMat);
   rightCurb.position.set(5.35, 0.11, -34);
   rightCurb.receiveShadow = true;
-  group.add(rightCurb);
-  geos.push(rcGeo);
+  const rcFaceGeo = new THREE.BoxGeometry(0.14, 0.24, 96);
+  const rcFace = new THREE.Mesh(rcFaceGeo, curbMat);
+  rcFace.position.set(4.82, 0.12, -34);
+  group.add(rightCurb, rcFace);
+  geos.push(rcGeo, rcFaceGeo);
+
+  // Right trimmed border hedge along Play Ground edge
+  const hedgeRGeo = new THREE.BoxGeometry(0.85, 0.52, 86);
+  const hedgeR = new THREE.Mesh(hedgeRGeo, hedgeBorderMat);
+  hedgeR.position.set(6.0, 0.44, -34);
+  hedgeR.castShadow = true;
+  group.add(hedgeR);
+  geos.push(hedgeRGeo);
 
   // Red brick/concrete electrical pillar boxes on left curb (00:34 & 00:42)
   const elecBoxMat = new THREE.MeshStandardMaterial({ color: 0xb4533c, roughness: 0.78 });
@@ -964,29 +1122,63 @@ export function buildEntranceToTwoWheelerScene(maxAniso: number): EntranceSceneR
     group.add(eb, door, lp);
   }
 
-  // ---------- MAIN ENTRANCE GATE (Behind Z = 0, casting authentic overhead shadow) ----------
-  const gateCreamMat = new THREE.MeshStandardMaterial({ color: 0xede6d6, roughness: 0.72 });
-  const gateTrimMat = new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.65 });
-  mats.push(gateCreamMat, gateTrimMat);
+  // ---------- MAIN ENTRANCE GATE (ashlar stone pillars + wrought iron + AIT sandstone arch matching reference video) ----------
+  const gateStoneMat = new THREE.MeshStandardMaterial({ map: stoneBrickTex, roughness: 0.85, metalness: 0.04 });
+  const gateCreamMat = new THREE.MeshStandardMaterial({ color: 0xf1d6a2, roughness: 0.65, metalness: 0.05 });
+  const gateArchFaceMat = new THREE.MeshStandardMaterial({ map: mainGateArchTex, roughness: 0.58, metalness: 0.05 });
+  const gateGoldMat = new THREE.MeshStandardMaterial({ color: 0xd99b26, roughness: 0.3, metalness: 0.72 });
+  const ironGateMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.75 });
+  mats.push(gateStoneMat, gateCreamMat, gateArchFaceMat, gateGoldMat, ironGateMat);
 
-  const pillarGeo = new THREE.BoxGeometry(1.4, 6.4, 1.4);
-  const lintelGeo = new THREE.BoxGeometry(14.8, 1.35, 1.5);
-  const crownGeo = new THREE.BoxGeometry(6.8, 1.1, 1.6);
-  geos.push(pillarGeo, lintelGeo, crownGeo);
+  const pillarGeo = new THREE.BoxGeometry(1.55, 6.3, 1.55);
+  const capGeo = new THREE.BoxGeometry(1.85, 0.38, 1.85);
+  const lintelGeo = new THREE.BoxGeometry(14.8, 1.45, 1.4);
+  const archSignGeo = new THREE.PlaneGeometry(13.6, 1.32);
+  const crestGeo = new THREE.CylinderGeometry(0.95, 0.95, 0.32, 24);
+  crestGeo.rotateX(Math.PI / 2);
+  const sideBarGeo = new THREE.CylinderGeometry(0.035, 0.035, 2.75, 6);
+  geos.push(pillarGeo, capGeo, lintelGeo, archSignGeo, crestGeo, sideBarGeo);
 
-  const pLeft = new THREE.Mesh(pillarGeo, gateCreamMat);
-  pLeft.position.set(-6.1, 3.2, 3.2);
+  const pLeft = new THREE.Mesh(pillarGeo, gateStoneMat);
+  pLeft.position.set(-6.1, 3.15, 3.2);
   pLeft.castShadow = true;
-  const pRight = new THREE.Mesh(pillarGeo, gateCreamMat);
-  pRight.position.set(6.1, 3.2, 3.2);
+  const pLeftCap = new THREE.Mesh(capGeo, gateCreamMat);
+  pLeftCap.position.set(-6.1, 6.3, 3.2);
+
+  const pRight = new THREE.Mesh(pillarGeo, gateStoneMat);
+  pRight.position.set(6.1, 3.15, 3.2);
   pRight.castShadow = true;
+  const pRightCap = new THREE.Mesh(capGeo, gateCreamMat);
+  pRightCap.position.set(6.1, 6.3, 3.2);
+
   const lintel = new THREE.Mesh(lintelGeo, gateCreamMat);
-  lintel.position.set(0, 6.65, 3.2);
+  lintel.position.set(0, 6.85, 3.2);
   lintel.castShadow = true;
-  const crown = new THREE.Mesh(crownGeo, gateTrimMat);
-  crown.position.set(0, 7.6, 3.2);
-  crown.castShadow = true;
-  group.add(pLeft, pRight, lintel, crown);
+
+  const archFront = new THREE.Mesh(archSignGeo, gateArchFaceMat);
+  archFront.position.set(0, 6.85, 3.92);
+  const archBack = new THREE.Mesh(archSignGeo, gateArchFaceMat);
+  archBack.position.set(0, 6.85, 2.48);
+  archBack.rotation.y = Math.PI;
+
+  const crest = new THREE.Mesh(crestGeo, gateGoldMat);
+  crest.position.set(0, 8.15, 3.2);
+  crest.castShadow = true;
+  group.add(pLeft, pLeftCap, pRight, pRightCap, lintel, archFront, archBack, crest);
+
+  // Decorative wrought-iron side wings flanking both Main Gate pillars
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 6; i++) {
+      const bx = side * (7.25 + i * 0.42);
+      const bar = new THREE.Mesh(sideBarGeo, ironGateMat);
+      bar.position.set(bx, 1.4, 3.2);
+      group.add(bar);
+    }
+    const outerP = new THREE.Mesh(pillarGeo, gateStoneMat);
+    outerP.scale.set(0.75, 0.56, 0.75);
+    outerP.position.set(side * 9.8, 1.76, 3.2);
+    group.add(outerP);
+  }
 
   // ---------- SIGNBOARDS (EXACT VIDEO POSITIONS) ----------
   // Blue Kannada stadium sign on RIGHT (00:00–00:04)
@@ -1337,16 +1529,33 @@ export function buildEntranceToTwoWheelerScene(maxAniso: number): EntranceSceneR
   geos.push(wireGeo);
   mats.push(wireMat);
 
-  // Distant pink/terracotta multi-story AIT building visible above trees inside parking lot (01:05 & 01:13)
-  const terraWallMat = new THREE.MeshStandardMaterial({ color: 0xcf9b8c, roughness: 0.78 });
-  const terraTrimMat = new THREE.MeshStandardMaterial({ color: 0x9b5a4d, roughness: 0.72 });
-  const winMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.25, metalness: 0.45 });
-  mats.push(terraWallMat, terraTrimMat, winMat);
+  // Distant pink/terracotta multi-story AIT Admin-style building with realistic window grid & cream bands
+  const terraWallMat = new THREE.MeshStandardMaterial({ map: adminFacadeTex, roughness: 0.72 });
+  const terraTrimMat = new THREE.MeshStandardMaterial({ color: 0x9b4f3d, roughness: 0.68 });
+  const aitRoofTex = makeCanvasTexture(
+    256,
+    64,
+    (ctx, w, h) => {
+      ctx.fillStyle = '#efe5db';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#7f1d1d';
+      ctx.font = 'bold 44px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('AIT', w / 2, h / 2 + 2);
+    },
+    maxAniso,
+    1,
+    1,
+    texs,
+  );
+  const aitRoofMat = new THREE.MeshStandardMaterial({ map: aitRoofTex, roughness: 0.55 });
+  mats.push(terraWallMat, terraTrimMat, aitRoofMat);
 
   const bldgGeo = new THREE.BoxGeometry(28, 13.5, 10);
   const parapetGeo = new THREE.BoxGeometry(28.6, 0.9, 10.6);
-  const winStripGeo = new THREE.BoxGeometry(24, 1.2, 0.25);
-  geos.push(bldgGeo, parapetGeo, winStripGeo);
+  const aitSignGeo = new THREE.PlaneGeometry(7.2, 1.8);
+  geos.push(bldgGeo, parapetGeo, aitSignGeo);
 
   const pinkBldg = new THREE.Mesh(bldgGeo, terraWallMat);
   pinkBldg.position.set(-46, 6.75, -64);
@@ -1356,13 +1565,10 @@ export function buildEntranceToTwoWheelerScene(maxAniso: number): EntranceSceneR
   const pinkRoof = new THREE.Mesh(parapetGeo, terraTrimMat);
   pinkRoof.position.set(-46, 13.6, -64);
   pinkRoof.rotation.y = 0.22;
-  group.add(pinkBldg, pinkRoof);
-  for (let floor = 0; floor < 3; floor++) {
-    const ws = new THREE.Mesh(winStripGeo, winMat);
-    ws.position.set(-45, 4.2 + floor * 3.4, -58.9);
-    ws.rotation.y = 0.22;
-    group.add(ws);
-  }
+  const aitRoofSign = new THREE.Mesh(aitSignGeo, aitRoofMat);
+  aitRoofSign.position.set(-44.8, 14.9, -58.9);
+  aitRoofSign.rotation.y = 0.22;
+  group.add(pinkBldg, pinkRoof, aitRoofSign);
 
   // Distant cream/white building visible across the open Play Ground (00:28–00:39)
   const creamBldgMat = new THREE.MeshStandardMaterial({ color: 0xe7e2d5, roughness: 0.82 });
