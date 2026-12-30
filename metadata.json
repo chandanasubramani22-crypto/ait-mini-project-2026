@@ -1,0 +1,6 @@
+{
+  "name": "AIT Smart Campus Navigator",
+  "description": "AR-based intelligent campus wayfinding system with A* pathfinding, visual landmark recognition, and video-to-landmark route reconstruction for Adichunchanagiri Institute of Technology, Chikkamagaluru.",
+  "requestFramePermissions": ["camera", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
